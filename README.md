@@ -8,6 +8,10 @@ Small, self-contained browser tools. Each tool is a single HTML file with no bui
 |---|---|---|
 | Email check | [`email-check/`](email-check/) | Checks whether an email is genuine or likely phishing. Paste the full source or internet headers, or open an Outlook `.msg` or `.eml` file. Reports SPF, DKIM, DMARC and alignment, lookalike domains, display name tricks, Reply-To redirection, risky and misrepresented links, hidden text, text coloured to match the background, hidden instructions aimed at AI assistants, invisible characters, risky attachments, Microsoft 365 spam verdicts and the delivery route, with a likelihood percentage and plain-language reasons. |
 
+## Disclaimer
+
+The tools are provided free, "as is", for general information only, with no warranty and, to the maximum extent permitted by law, no liability for any loss arising from their use. Results are heuristic estimates, not security or professional advice. See the disclaimer on each tool's page.
+
 ## Privacy
 
 Tools run entirely in the browser. The email check page sets a Content Security Policy (`connect-src 'none'`, `form-action 'none'`) so it cannot send pasted content anywhere, and it never renders the email's own HTML. Nothing pasted is stored.
@@ -27,6 +31,7 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 
 The version is shown under the page heading and in `<meta name="version">`. Bump both, and add a line here, with each change.
 
+- **1.4.0** (21 Dec 2026): Wider harmful file type checks for attachments and links: programs, scripts, shortcuts, disk images, web pages, OneNote and help files (high); archives, macro-enabled Office and RTF files (medium). Detects double extensions, padded names, text direction tricks, files whose content does not match their name (programs, shortcuts, disk images, web pages, zips), dangerous files inside zip archives, password-protected archives (and the password sent in the same email), macros hidden in .docx/.xlsx/.pptx, and links that download harmful file types. Adds an expandable disclaimer at the top of the page.
 - **1.3.0** (21 Dec 2026): Finds hidden text (display none, zero size, tiny font, off-screen, transparent), text coloured to match its background, instructions aimed at AI assistants (in hidden text, HTML comments and attributes, or visible text), zero-width characters inside words and text direction overrides. Adds a Hidden content table. Short hidden inbox preview lines are noted but not penalised.
 - **1.2.0** (21 Dec 2026): Trusts Microsoft 365 internal mail (`AuthAs: Internal`), so expected "none" SPF, DKIM and DMARC results are not penalised. Treats a sender on the recipient's own domain, or on `sa.gov.au`, as internal. Stops flagging file names in link text as addresses. Detects trusted names placed in front of another domain, brand names in link text, https text on http links, and redirect links, checking their final destination.
 - **1.1.0** (20 Dec 2026): Full-width layout, DKIM domain from `header.i`, split iCloud authentication results, Apple Mail drag guidance.

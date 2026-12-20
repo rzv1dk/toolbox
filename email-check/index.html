@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.3.0">
+<meta name="version" content="1.4.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
@@ -31,12 +31,28 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .lock{display:inline-flex;gap:8px;align-items:center;margin-top:16px;padding:6px 12px;border-radius:99px;background:#ffffff14;border:1px solid #ffffff33;font-size:14px}
 .lock i{width:10px;height:10px;border-radius:50%;background:#4ccf8e;display:inline-block}
 .ver{display:inline-block;margin:16px 0 0 10px;font-size:13px;opacity:.75}
+.disc{margin-top:16px;max-width:96ch;background:#ffffff0f;border:1px solid #ffffff33;border-radius:10px;padding:8px 14px;font-size:14px;color:#dbe3f5}
+.disc summary{cursor:pointer;font-weight:600;color:#fff}
+.disc summary span{font-weight:400;color:#c9d3ec}
+.disc p,.disc li{margin:8px 0 0;color:#c9d3ec;max-width:none}
+.disc ul{margin:6px 0 4px;padding-left:20px}
 </style>
 <header class="top"><div class="in">
 <h1>Is this email real?</h1>
 <p>Paste an email's full source or headers, or drop an Outlook .msg or .eml file. Everything is analysed inside this browser tab. The page is locked by a content security policy so it cannot send the email, or anything else, to any server.</p>
 <span class="lock"><i></i>Offline by design: network requests blocked, nothing stored</span>
-<span class="ver" title="Email check version">Version 1.3.0 · 21 Dec 2026</span>
+<span class="ver" title="Email check version">Version 1.4.0 · 21 Dec 2026</span>
+<details class="disc"><summary>Disclaimer <span>(read before relying on a result)</span></summary>
+<p>This tool is provided free of charge, "as is" and "as available", for general information only. It is a personal project. It is not an official tool of, or endorsed by, any employer, government agency, health service or software vendor named on this page or in the emails you check.</p>
+<ul>
+<li><b>No advice.</b> Results are automated estimates from heuristics. They are not security, legal or professional advice and are not a substitute for your organisation's IT or cyber security team.</li>
+<li><b>No guarantee.</b> The tool can be wrong in either direction. A "likely genuine" result does not mean an email, link or attachment is safe, and a "likely phishing" result does not mean it is malicious. Accuracy, completeness and fitness for any purpose are not warranted.</li>
+<li><b>Your decision.</b> You remain solely responsible for what you do with an email, including clicking links, opening attachments, replying, paying or sharing information. When in doubt, follow your organisation's reporting process and confirm requests by phone using a number you already know.</li>
+<li><b>No liability.</b> To the maximum extent permitted by law, the author and anyone involved in providing this tool exclude all liability for any loss, damage, cost or claim, direct or indirect, arising from use of, or reliance on, this tool or its results. Where liability cannot be excluded, including under the Australian Consumer Law, it is limited to the extent the law allows.</li>
+<li><b>Your data.</b> Emails are analysed in your browser only and are not sent anywhere, but you are responsible for complying with any policies that apply to the content you paste or open here.</li>
+</ul>
+<p>By using this tool you accept these terms.</p>
+</details>
 </div></header>
 
 <style>
@@ -185,8 +201,6 @@ const DISPOSABLE = new Set(['mailinator.com','guerrillamail.com','10minutemail.c
 const SHORTENERS = new Set(['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly','rebrand.ly','cutt.ly','t.ly','shorturl.at','rb.gy','tiny.cc']);
 const FILE_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|rtf|msg|eml|png|jpe?g|gif|zip|html?|aspx?|php)$/i;
 const RISKY_TLD = new Set(['zip','mov','top','xyz','click','country','gq','tk','ml','cf','ga','work','support','rest','cam','lol','quest','sbs','cfd','icu']);
-const BAD_EXT = /\.(html?|shtml|svg|js|jse|vbs|vbe|wsf|hta|exe|scr|com|bat|cmd|ps1|lnk|iso|img|vhdx?|one|msi|jar|url|xll|cpl)$/i;
-const WARN_EXT = /\.(zip|rar|7z|gz|tar|cab|docm|xlsm|pptm|dotm|xlam|rtf)$/i;
 const PRESSURE = ['urgent','immediately','action required','suspended','locked','verify your account','confirm your identity','unusual sign-in','password expires','password will expire','within 24 hours','final notice','overdue','invoice','payment','wire transfer','bank details','gift card','update your details','mailbox is full','quota','shared a document','voicemail','docusign','click here','reactivate','unauthori'];
 
 /* ---------- trusted list ---------- */
@@ -538,6 +552,14 @@ function analyseLink(href, text){
     }
   }
   if (/^https:\/\//i.test(shown) && /^http:/i.test(url)) flags.push(['warn','text shows https but link is http']);
+  try {
+    const fn = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    const fx = (fn.toLowerCase().match(/\.([a-z0-9-]{1,20})$/) || [])[1];
+    const hk = fx && extKind(fx, EXT_HIGH), mk = fx && extKind(fx, EXT_MED);
+    if (hk && !/^(html|htm|shtml|xhtml|xht)$/.test(fx)) flags.push(['bad', 'downloads a .' + fx + ' ' + hk]);
+    else if (mk) flags.push([isTrusted(host) ? 'info' : 'warn', 'downloads a .' + fx + ' ' + mk]);
+    if (RTL.test(fn)) flags.push(['bad', 'file name uses a text direction trick']);
+  } catch {}
   /* Redirect or tracking links that forward to another site */
   try {
     const x = new URL(url);
@@ -553,6 +575,74 @@ function analyseLink(href, text){
   } catch {}
   if (isTrusted(host) && !flags.some(f => f[0]==='bad' || f[0]==='warn')) flags.push(['ok','trusted domain']);
   return {url, host, text: shown, wrapped, flags};
+}
+
+/* ---------- harmful file types ---------- */
+const EXT_HIGH = {
+  program: 'exe scr com pif msi msp mst msix msixbundle appx appxbundle application appref-ms gadget cpl dll ocx sys xll jar jnlp apk app dmg pkg',
+  script: 'bat cmd ps1 psm1 psd1 ps1xml vbs vbe js jse wsf wsh wsc hta sh command reg inf iqy slk',
+  shortcut: 'lnk url scf library-ms settingcontent-ms desktop',
+  'disk image': 'iso img vhd vhdx udf',
+  'web page': 'html htm shtml xhtml xht mht mhtml svg svgz',
+  'OneNote or help file': 'one onepkg chm hlp'
+};
+const EXT_MED = {
+  archive: 'zip rar 7z gz tgz tar cab ace arj lzh xz bz2 z zipx',
+  'macro-enabled Office file': 'docm dotm xlsm xltm xlsb xla xlam pptm potm ppsm sldm',
+  'rich text file': 'rtf'
+};
+const extKind = (ext, table) => Object.keys(table).find(k => table[k].split(' ').includes(ext));
+const DOC_LIKE = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|gif|bmp|tiff?|mp3|mp4|wav|zip|rtf|msg|eml)$/i;
+const RTL = /[\u202a-\u202e\u2066-\u2069]/;
+function bytesHas(b, sig, at = 0){ if (!b || b.length < at + sig.length) return false; for (let i = 0; i < sig.length; i++) if (b[at+i] !== sig[i]) return false; return true; }
+function zipNames(b){
+  const names = []; let encrypted = false;
+  if (!b) return {names, encrypted};
+  for (let i = 0; i + 46 < b.length && names.length < 200; i++){
+    if (b[i] === 0x50 && b[i+1] === 0x4b && b[i+2] === 0x01 && b[i+3] === 0x02){
+      if (b[i+8] & 1) encrypted = true;
+      const n = b[i+28] | (b[i+29] << 8);
+      names.push(new TextDecoder().decode(b.slice(i+46, i+46+n)));
+      i += 45 + n;
+    }
+  }
+  if (!names.length && bytesHas(b,[0x50,0x4b,0x03,0x04]) && (b[6] & 1)) encrypted = true;
+  return {names, encrypted};
+}
+function assessFile(name, bytes){
+  const why = []; let sev = 'ok';
+  const up = s => { if (s === 'bad' || (s === 'warn' && sev === 'ok')) sev = s; };
+  const shown = (name || '').replace(RTL, '');
+  if (RTL.test(name || '')){ up('bad'); why.push('uses a text direction trick so the real extension is hidden'); }
+  const clean = (name || '').replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]/g,'').trim().toLowerCase();
+  const ext = (clean.match(/\.([a-z0-9-]{1,20})$/) || [])[1] || '';
+  const high = extKind(ext, EXT_HIGH), med = extKind(ext, EXT_MED);
+  if (high){ up('bad'); why.push('.' + ext + ' is a ' + high + (high === 'web page' ? ' that can show a fake sign-in page' : ' that can run code on your computer')); }
+  else if (med){ up('warn'); why.push('.' + ext + ' is ' + (/^[aeiou]/.test(med) ? 'an ' : 'a ') + med + (med === 'archive' ? ' that can hide other files' : med.startsWith('macro') ? ' that can run macros' : ' that can carry exploits')); }
+  const stem = clean.replace(/\.[a-z0-9-]{1,20}$/,'');
+  if (ext && DOC_LIKE.test(stem) && (high || med)){ up('bad'); why.push('double extension: looks like ' + stem.split('/').pop().match(/\.[a-z0-9]+$/i)[0] + ' but is really .' + ext); }
+  if (/(\s{4,}|[_.\-]{6,})\.[a-z0-9]{2,5}$/i.test(clean)){ up('bad'); why.push('padded with spaces or symbols to push the real extension out of sight'); }
+  if (bytes && bytes.length){
+    const head = new TextDecoder().decode(bytes.slice(0, 600)).toLowerCase();
+    const isExe = bytesHas(bytes,[0x4d,0x5a]);
+    const isLnk = bytesHas(bytes,[0x4c,0,0,0,0x01,0x14,0x02,0]);
+    const isIso = bytesHas(bytes,[0x43,0x44,0x30,0x30,0x31],0x8001) || bytesHas(bytes,[0x43,0x44,0x30,0x30,0x31],0x9001);
+    const isZip = bytesHas(bytes,[0x50,0x4b,0x03,0x04]);
+    if (isExe && extKind(ext, EXT_HIGH) !== 'program'){ up('bad'); why.push('the file is really a Windows program, whatever its name says'); }
+    if (isLnk && ext !== 'lnk'){ up('bad'); why.push('the file is really a Windows shortcut'); }
+    if (isIso && !['iso','img','udf'].includes(ext)){ up('bad'); why.push('the file is really a disk image'); }
+    if (/<html|<script|<form|<svg|<!doctype html/.test(head) && !['html','htm','svg','shtml','xhtml','mht','mhtml'].includes(ext)){ up('bad'); why.push('contains web page code'); }
+    if (/^#!/.test(head) && !high){ up('warn'); why.push('the file is really a script'); }
+    if (isZip && !['zip','zipx','docx','xlsx','pptx','docm','xlsm','pptm','dotx','xltx','potx','dotm','xltm','potm','ppsx','ppsm','sldx','sldm','vsdx','odt','ods','odp','jar','apk','appx','msix','xpi','epub','one','onepkg'].includes(ext)){ up('warn'); why.push('the file is really a zip archive'); }
+    if (isZip){
+      const z = zipNames(bytes);
+      if (z.encrypted){ up('warn'); why.push('password-protected, so virus scanners cannot look inside'); }
+      const inner = z.names.map(n => ({n, r: assessFile(n.split('/').pop(), null)})).filter(x => x.r.sev === 'bad');
+      if (inner.length && !/^(docx|xlsx|pptx|dotx|xltx|potx|ppsx|vsdx|odt|ods|odp|epub)$/.test(ext)){ up('bad'); why.push('contains ' + inner.slice(0,3).map(x => x.n.split('/').pop()).join(', ') + (inner.length > 3 ? ' and ' + (inner.length - 3) + ' more' : '')); }
+    }
+    if (/^(docx|xlsx|pptx)$/.test(ext) && isZip && zipNames(bytes).names.some(n => /vbaproject\.bin$/i.test(n))){ up('warn'); why.push('contains macros despite the macro-free extension'); }
+  }
+  return {sev, why, shown};
 }
 
 /* ---------- hidden content ---------- */
@@ -856,14 +946,14 @@ function analyse(raw){
   if (pwd) add('bad','Embedded password form','The email itself contains a password field. Legitimate services never ask for passwords inside an email.');
   else if (forms) add('warn','Embedded form','The email contains a form that can submit data.');
 
-  acc.att.forEach(a => {
-    const n = a.name;
-    a.sev = BAD_EXT.test(n) || /\.(pdf|docx?|xlsx?|jpg|png)\.[a-z0-9]{2,5}$/i.test(n) ? 'bad' : WARN_EXT.test(n) ? 'warn' : 'ok';
-    if (a.bytes && a.sev !== 'bad'){ const head = new TextDecoder().decode(a.bytes.slice(0,600)).toLowerCase(); if (/<html|<script|<form|<svg/.test(head)) a.sev = 'bad', a.why = 'contains web page code'; }
-  });
+  acc.att.forEach(a => { const r = assessFile(a.name, a.bytes); a.sev = r.sev; a.why = r.why; });
   const badAtt = acc.att.filter(a => a.sev==='bad');
-  if (badAtt.length) add('bad','Risky attachment', badAtt.map(a => a.name).join(', ') + '. HTML, SVG, script, shortcut and disk image attachments are common phishing and malware carriers.');
-  else if (acc.att.some(a => a.sev==='warn')) add('warn','Attachment needs care', acc.att.filter(a => a.sev==='warn').map(a => a.name).join(', ') + '. Archives and macro-enabled files can hide malware.');
+  const pwdHint = /\b(password|passcode|pin)\b\s*(is|:|=)?\s*\S{3,}/i.test(bodyText);
+  if (badAtt.length) add('bad','Risky attachment', badAtt.map(a => a.name.replace(RTL,'') + ' (' + a.why[0] + ')').join('; ') + '.');
+  else if (acc.att.some(a => a.sev==='warn')) add('warn','Attachment needs care', acc.att.filter(a => a.sev==='warn').map(a => a.name + ' (' + a.why[0] + ')').join('; ') + '.');
+  if (acc.att.some(a => a.why.some(w => /password-protected/.test(w))) && pwdHint) add('bad','Password-protected attachment with the password in the email', 'A classic way to get malware past virus scanners: the archive is locked so it cannot be scanned, and the email tells you how to open it.');
+  const dlBad = links.filter(l => l.flags.some(f => /downloads a/.test(f[1]) && f[0] === 'bad'));
+  if (dlBad.length) add('bad','Link downloads a harmful file type', dlBad.slice(0,3).map(l => l.host + ' (' + l.flags.find(f => /downloads a/.test(f[1]))[1] + ')').join('; ') + '.');
 
   /* Hidden text, matching colours and instructions aimed at AI assistants */
   const fmt = list => list.slice(0,3).map(x => '"' + (x.text.length > 90 ? x.text.slice(0,90) + '…' : x.text) + '" (' + x.reason + ')').join('; ');
@@ -921,7 +1011,7 @@ const WEIGHTS = [
   [/Display name shows a different address/, 2.5], [/Display name uses a brand/, 1.2],
   [/imitates the name|near-identical|characters away/, 3], [/uses the name/, 1], [/punycode|non-ASCII/, 1],
   [/Replies go somewhere else/, 1.2], [/dangerous link/, 2], [/questionable link/, 0.6],
-  [/Embedded password form/, 3], [/Embedded form/, 1], [/Risky attachment/, 2.5], [/Attachment needs care/, 0.8],
+  [/Password-protected attachment with the password/, 2.5], [/Link downloads a harmful file type/, 2.5], [/Embedded password form/, 3], [/Embedded form/, 1], [/Risky attachment/, 2.5], [/Attachment needs care/, 0.8],
   [/Pressure or bait/, 0.8], [/Some trigger words/, 0.2], [/High spam confidence/, 1], [/Low spam confidence/, -0.5],
   [/Disposable mailbox/, 2], [/Invalid address format/, 1.5], [/Date does not match/, 0.5], [/Sent from free webmail/, 0.4],
   [/No authentication results|no internet headers|No headers/, 0.3],
@@ -969,8 +1059,10 @@ const REASONS = [
   [/questionable link/, () => 'Some links use shorteners, unusual domains or no encryption.'],
   [/Embedded password form/, () => 'It has a password box inside the email itself. Real services never ask for this.'],
   [/Embedded form/, () => 'It contains a form that can send off what you type.'],
-  [/Risky attachment/, (f) => `It has an attachment (${f.detail.split('. ')[0]}) of a type commonly used to steal passwords or install malware.`],
-  [/Attachment needs care/, () => 'It has an archive or macro-enabled attachment, which can hide malware.'],
+  [/Risky attachment/, (f) => `It has a dangerous attachment: ${f.detail.replace(/\.$/,'')}.`],
+  [/Attachment needs care/, (f) => `It has an attachment that needs care: ${f.detail.replace(/\.$/,'')}.`],
+  [/Password-protected attachment with the password/, () => 'It sends a locked attachment together with its password, a common way to sneak malware past scanners.'],
+  [/Link downloads a harmful file type/, () => 'A link downloads a program, script or other file type that can harm your computer.'],
   [/Pressure or bait/, (f) => `It uses pressure wording to rush you (${f.detail.replace(/^Found: /,'').replace(/\.$/,'')}).`],
   [/High spam confidence/, () => 'Microsoft\'s spam filter scored it as spam.'],
   [/Low spam confidence/, () => 'Microsoft\'s spam filter scored it as clean.'],
@@ -1068,7 +1160,7 @@ function render(r){
     html += `<div class="card"><h2>Links (${r.links.length})</h2><p class="note">Shown as text only, never clickable.</p><div class="scroll"><table class="stack"><thead><tr><th>Goes to</th><th>Shown as</th><th>Flags</th></tr></thead><tbody>${r.links.map(l => `<tr><td><code>${esc(l.host)}</code><br><small class="note">${esc(l.url.length > 120 ? l.url.slice(0,120) + '…' : l.url)}</small>${l.wrapped ? `<br><small class="note">unwrapped from ${esc(l.wrapped)}</small>` : ''}</td><td>${esc(l.text ? (l.text.length > 80 ? l.text.slice(0,80) + '…' : l.text) : '(plain text)')}</td><td>${l.flags.length ? l.flags.map(f => `<span class="pill p-${f[0]}">${esc(f[1])}</span>`).join('') : '<span class="note">none</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   if (r.att?.length){
-    html += `<div class="card"><h2>Attachments (${r.att.length})</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Risk</th></tr></thead><tbody>${r.att.map(a => `<tr><td><code>${esc(a.name)}</code></td><td>${esc(a.type)}</td><td>${Math.max(1,Math.round(a.size/1024))} KB</td><td><span class="pill p-${a.sev}">${a.sev==='bad'?'high'+(a.why?': '+esc(a.why):''):a.sev==='warn'?'medium':'low'}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+    html += `<div class="card"><h2>Attachments (${r.att.length})</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Risk</th></tr></thead><tbody>${r.att.map(a => `<tr><td><code>${esc(a.name.replace(RTL,'\u2192'))}</code></td><td>${esc(a.type)}</td><td>${Math.max(1,Math.round(a.size/1024))} KB</td><td><span class="pill p-${a.sev}">${a.sev==='bad'?'high':a.sev==='warn'?'medium':'low'}</span>${a.why?.length ? '<br><small class="note">' + a.why.map(esc).join('<br>') + '</small>' : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   if (r.hops?.length){
     const max = Math.max(1, ...r.hops.map(x => x.delay > 0 ? x.delay : 0));
