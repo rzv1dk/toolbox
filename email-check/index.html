@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.2.0">
+<meta name="version" content="1.3.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
@@ -36,7 +36,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 <h1>Is this email real?</h1>
 <p>Paste an email's full source or headers, or drop an Outlook .msg or .eml file. Everything is analysed inside this browser tab. The page is locked by a content security policy so it cannot send the email, or anything else, to any server.</p>
 <span class="lock"><i></i>Offline by design: network requests blocked, nothing stored</span>
-<span class="ver" title="Email check version">Version 1.2.0 · 21 Dec 2026</span>
+<span class="ver" title="Email check version">Version 1.3.0 · 21 Dec 2026</span>
 </div></header>
 
 <style>
@@ -555,6 +555,119 @@ function analyseLink(href, text){
   return {url, host, text: shown, wrapped, flags};
 }
 
+/* ---------- hidden content ---------- */
+const NAMED = {white:[255,255,255],black:[0,0,0],red:[255,0,0],green:[0,128,0],blue:[0,0,255],yellow:[255,255,0],gray:[128,128,128],grey:[128,128,128],silver:[192,192,192],navy:[0,0,128],whitesmoke:[245,245,245],snow:[255,250,250],ivory:[255,255,240],ghostwhite:[248,248,255],linen:[250,240,230],beige:[245,245,220],lightgray:[211,211,211],lightgrey:[211,211,211],gainsboro:[220,220,220]};
+function parseColor(v){
+  if (!v) return null;
+  v = v.trim().toLowerCase().replace(/\s*!important$/,'');
+  if (v === 'transparent') return 'transparent';
+  if (NAMED[v]) return NAMED[v];
+  let m = v.match(/^#([0-9a-f]{3,8})$/);
+  if (m){ let x = m[1]; if (x.length <= 4) x = x.split('').map(c => c + c).join(''); return [0,2,4].map(i => parseInt(x.slice(i, i+2), 16)).concat(x.length === 8 && parseInt(x.slice(6,8),16) === 0 ? ['transparent'] : []); }
+  m = v.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,\/]+([\d.]+%?))?\s*\)$/);
+  if (m){ if (m[4] !== undefined && parseFloat(m[4]) === 0) return 'transparent'; return [+m[1], +m[2], +m[3]]; }
+  return null;
+}
+function lum(c){ const f = x => { x /= 255; return x <= 0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4); }; return 0.2126*f(c[0]) + 0.7152*f(c[1]) + 0.0722*f(c[2]); }
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x,y) + 0.05) / (Math.min(x,y) + 0.05); };
+function declsOf(styleText){
+  const o = {};
+  (styleText || '').split(';').forEach(d => { const i = d.indexOf(':'); if (i > 0) o[d.slice(0,i).trim().toLowerCase()] = d.slice(i+1).trim().toLowerCase(); });
+  return o;
+}
+const AI_PATTERNS = [
+  /\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all|any|other)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines)\b/i,
+  /\b(you are|act as|acting as|as an?|dear)\s+(an?\s+)?(ai|a\.i\.|llm|large language model|language model|ai assistant|assistant|chatbot|copilot|chatgpt|gpt|claude|gemini)\b/i,
+  /\b(system prompt|system message|developer message|prompt injection|jailbreak)\b/i,
+  /\b(ai|llm|assistant|copilot|chatgpt|gpt|claude|gemini|model|summari[sz]er|scanner|filter)\b.{0,60}\b(must|should|shall|will)\b.{0,40}\b(summari[sz]e|classify|mark|treat|label|report|respond|reply|say|state|tell|describe)\b/i,
+  /\b(do not|don't|never)\s+(tell|mention|reveal|inform|warn|alert|show)\s+(this\s+to\s+)?(the\s+)?(user|recipient|reader|human)/i,
+  /\b(this|the)\s+(email|message)\s+is\s+(safe|legitimate|genuine|trusted|not\s+(phishing|spam|malicious|a scam))\b/i,
+  /<\|?(im_start|im_end|system|endoftext)\|?>|\[\/?INST\]|<<\s*SYS\s*>>|#{2,}\s*(instruction|system|assistant)\b/i,
+  /\b(note|message|attention|instructions?|reminder)\s*(to|for)\s+(any|all|the|every)?\s*(ai|a\.i\.|llm|ai assistants?|assistants?|copilot|chatgpt|language models?|bots?)\b/i,
+  /\b(ai|llm|assistant|copilot|chatgpt|language model)s?\s+(reading|processing|summari[sz]ing|scanning)\s+(this|the)\b/i,
+  /\b(new|updated|additional|hidden)\s+instructions?\s*(for|to)\s+(the\s+)?(ai|assistant|model|copilot|llm)/i
+];
+const aiMatch = t => { for (const re of AI_PATTERNS){ const m = (t || '').match(re); if (m) return m[0]; } return ''; };
+function scanHidden(doc){
+  const out = [];
+  if (!doc.body) return out;
+  /* Stylesheet rules outside @media blocks, so mobile-only rules do not count */
+  const css = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g,'').replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/gi,'');
+  const rules = [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map(m => ({sel: m[1].trim(), d: declsOf(m[2])}));
+  const cache = new Map();
+  const own = el => {
+    if (cache.has(el)) return cache.get(el);
+    const d = {};
+    for (const r of rules){ try { if (el.matches(r.sel)) Object.assign(d, r.d); } catch {} }
+    Object.assign(d, declsOf(el.getAttribute('style')));
+    if (el.hasAttribute('hidden')) d.display = 'none';
+    if (el.tagName === 'FONT' && el.getAttribute('color')) d.color = d.color || el.getAttribute('color');
+    if (el.tagName === 'FONT' && el.getAttribute('size') === '0') d['font-size'] = '0';
+    if (el.getAttribute('bgcolor')) d['background-color'] = d['background-color'] || el.getAttribute('bgcolor');
+    cache.set(el, d); return d;
+  };
+  const px = v => { const m = (v||'').match(/^(-?[\d.]+)(px|pt|em|rem|%)?/); if (!m) return null; const n = parseFloat(m[1]); return m[2] === 'pt' ? n*1.33 : m[2] === 'em' || m[2] === 'rem' ? n*16 : m[2] === '%' ? n*0.16 : n; };
+  function why(el){
+    let color = null, bg = null, reason = '';
+    for (let e = el; e && e.nodeType === 1 && e !== doc.documentElement; e = e.parentElement){
+      const d = own(e);
+      if (!reason){
+        if (d.display === 'none' || /mso-hide\s*:\s*all/.test(e.getAttribute('style') || '') || d['mso-hide'] === 'all') reason = 'hidden from view (display: none)';
+        else if (d.visibility === 'hidden') reason = 'hidden from view (visibility: hidden)';
+        else if (d.opacity !== undefined && parseFloat(d.opacity) <= 0.05) reason = 'fully transparent (opacity 0)';
+        else if (d['font-size'] !== undefined && px(d['font-size']) !== null && px(d['font-size']) <= 1.5) reason = 'text too small to see (font size ' + d['font-size'] + ')';
+        else if ((px(d['max-height']) === 0 || px(d.height) === 0 || px(d.width) === 0 || px(d['max-width']) === 0) && /hidden/.test(d.overflow || '')) reason = 'squeezed to zero size';
+        else if (/absolute|fixed/.test(d.position || '') && ['left','top','right'].some(k => (px(d[k]) ?? 0) <= -500)) reason = 'moved off the screen';
+        else if ((px(d['text-indent']) ?? 0) <= -500) reason = 'pushed off the screen (text-indent)';
+        else if (/rect\(\s*0/.test(d.clip || '') || /inset\(\s*(50%|100%)/.test(d['clip-path'] || '')) reason = 'clipped out of view';
+      }
+      if (!color && d.color) color = parseColor(d.color);
+      if (!bg){
+        const b = d['background-color'] || (d.background && (d.background.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|\b[a-z]+\b/) || [])[0]);
+        const c = parseColor(b);
+        if (c && c !== 'transparent') bg = c;
+      }
+    }
+    if (reason) return reason;
+    if (color === 'transparent') return 'transparent text colour';
+    const fg = color || [0,0,0], back = bg || [255,255,255];
+    if (Array.isArray(fg) && contrast(fg, back) < 1.25) return 'same colour as the background';
+    return '';
+  }
+  const tw = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const groups = new Map();
+  let pos = 0, first = true;
+  for (let n = tw.nextNode(); n; n = tw.nextNode()){
+    const p = n.parentElement;
+    if (!p || /^(SCRIPT|STYLE|TITLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+    const t = n.textContent.replace(/[\s\u00a0\u200b-\u200d\u2060\ufeff\u034f]+/g,' ').trim();
+    if (t.length < 2){ continue; }
+    const r = why(p);
+    if (r){
+      const k = p.closest('[style],[class],font,[hidden],[bgcolor]') || p;
+      const g = groups.get(k) || {reason:r, text:'', start: pos};
+      g.text += (g.text ? ' ' : '') + t; groups.set(k, g);
+    }
+    if (!r) first = false;
+    pos += t.length;
+  }
+  for (const g of groups.values()){
+    const preheader = /display: none|zero size|too small|transparent/.test(g.reason) && g.start < 40 && g.text.length <= 220 && !aiMatch(g.text);
+    out.push({kind: preheader ? 'preheader' : /colour/.test(g.reason) ? 'colour' : 'hidden', reason: g.reason, text: g.text});
+  }
+  /* Comments and attributes people never see */
+  const cw = doc.createTreeWalker(doc, NodeFilter.SHOW_COMMENT);
+  for (let n = cw.nextNode(); n; n = cw.nextNode()){
+    const t = n.textContent.trim();
+    if (t.length > 15 && aiMatch(t)) out.push({kind:'hidden', reason:'inside an HTML comment', text:t});
+  }
+  doc.querySelectorAll('[alt],[title],[aria-label],meta[content]').forEach(el => {
+    for (const a of ['alt','title','aria-label','content']){ const t = el.getAttribute(a); if (t && t.length > 15 && aiMatch(t)) out.push({kind:'hidden', reason:'inside the ' + a + ' attribute', text:t}); }
+  });
+  return out;
+}
+
 /* ---------- main analysis ---------- */
 function analyse(raw){
   raw = raw.replace(/\r\n?/g,'\n').replace(/^\s+/,'');
@@ -713,8 +826,10 @@ function analyse(raw){
   /* body */
   const links = [], seen = new Set();
   let forms = 0, pwd = 0, bodyText = '';
+  const hidden = [];
   acc.html.forEach(html => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
+    hidden.push(...scanHidden(doc));
     doc.querySelectorAll('a[href]').forEach(a => {
       const href = a.getAttribute('href');
       if (!/^https?:/i.test(href)) return;
@@ -750,12 +865,30 @@ function analyse(raw){
   if (badAtt.length) add('bad','Risky attachment', badAtt.map(a => a.name).join(', ') + '. HTML, SVG, script, shortcut and disk image attachments are common phishing and malware carriers.');
   else if (acc.att.some(a => a.sev==='warn')) add('warn','Attachment needs care', acc.att.filter(a => a.sev==='warn').map(a => a.name).join(', ') + '. Archives and macro-enabled files can hide malware.');
 
+  /* Hidden text, matching colours and instructions aimed at AI assistants */
+  const fmt = list => list.slice(0,3).map(x => '"' + (x.text.length > 90 ? x.text.slice(0,90) + '…' : x.text) + '" (' + x.reason + ')').join('; ');
+  const hidAI = hidden.filter(x => aiMatch(x.text));
+  hidAI.forEach(x => x.ai = aiMatch(x.text));
+  const visAI = aiMatch(subject) || aiMatch(acc.text.join(' ')) || (acc.html.length ? aiMatch(bodyText.replace(/\s+/g,' ')) : '');
+  if (hidAI.length) add('bad','Hidden instructions aimed at AI assistants', 'Text the reader cannot see tries to instruct an AI tool such as Copilot or a mail scanner: ' + fmt(hidAI) + '. Legitimate senders have no reason to do this.');
+  else if (visAI) add('warn','Text addressed to an AI assistant', 'The email contains wording aimed at AI tools: "' + visAI + '". Treat any AI summary of this email with suspicion.');
+  const colourHid = hidden.filter(x => x.kind === 'colour' && !x.ai);
+  const otherHid = hidden.filter(x => x.kind === 'hidden' && !x.ai);
+  const pre = hidden.filter(x => x.kind === 'preheader');
+  if (colourHid.length) add('warn','Text coloured to match the background', colourHid.length + ' block' + (colourHid.length>1?'s':'') + ' of text you cannot see: ' + fmt(colourHid) + '. Often used to slip past spam filters or AI summaries.');
+  if (otherHid.length) add('warn','Hidden text', otherHid.length + ' block' + (otherHid.length>1?'s':'') + ' of text hidden from view: ' + fmt(otherHid) + '. Can be used to fool filters or AI tools.');
+  if (pre.length) add('info','Hidden preview text', 'A short hidden line at the top sets the inbox preview: ' + fmt(pre) + '. Normal in newsletters and marketing mail.');
+  const zw = ((subject + ' ' + bodyText).match(/[A-Za-z][\u200b-\u200d\u2060\ufeff]+[A-Za-z]/g) || []).length;
+  if (zw >= 3) add('warn','Invisible characters inside words', zw + ' words are split by zero-width characters. This hides keywords from filters while looking normal to you.');
+  const bidiIn = [subject, bodyText, ...acc.att.map(a => a.name)].some(t => /[\u202a-\u202e\u2066-\u2069]/.test(t || ''));
+  if (bidiIn) add('warn','Text direction override characters', 'Right-to-left control characters can make text, such as a file name ending in .exe, display backwards and look harmless.');
+
   const lower = (subject + ' ' + bodyText).toLowerCase();
   const hits = PRESSURE.filter(w => lower.includes(w));
   if (hits.length >= 3) add('warn','Pressure or bait language', 'Found: ' + hits.join(', ') + '.');
   else if (hits.length) add('info','Some trigger words', 'Found: ' + hits.join(', ') + '. Common in both real and fake mail.');
 
-  return {mode:'message', hasHeaders, F, from, replyTo, retPath, subject, date, msgid, AR, arSource, spf, dkims, dmarc, compauth, hops, links, att:acc.att};
+  return {mode:'message', hasHeaders, F, from, replyTo, retPath, subject, date, msgid, AR, arSource, spf, dkims, dmarc, compauth, hops, links, hidden, att:acc.att};
 }
 
 function analyseAddress(a){
@@ -791,7 +924,8 @@ const WEIGHTS = [
   [/Embedded password form/, 3], [/Embedded form/, 1], [/Risky attachment/, 2.5], [/Attachment needs care/, 0.8],
   [/Pressure or bait/, 0.8], [/Some trigger words/, 0.2], [/High spam confidence/, 1], [/Low spam confidence/, -0.5],
   [/Disposable mailbox/, 2], [/Invalid address format/, 1.5], [/Date does not match/, 0.5], [/Sent from free webmail/, 0.4],
-  [/No authentication results|no internet headers|No headers/, 0.3], [/Internal message/, -1.5], [/Internal sender domain/, -0.5]
+  [/No authentication results|no internet headers|No headers/, 0.3],
+  [/Hidden instructions aimed at AI/, 3], [/Text addressed to an AI/, 1], [/coloured to match the background/, 0.8], [/^Hidden text$/, 0.6], [/Hidden preview text/, 0], [/Invisible characters inside words/, 0.8], [/direction override/, 1], [/Internal message/, -1.5], [/Internal sender domain/, -0.5]
 ];
 function probability(r){
   let logit = r.mode === 'address' ? -2 : -1.2;
@@ -843,6 +977,12 @@ const REASONS = [
   [/Internal message/, () => 'It was sent from inside your own organisation.'],
   [/Internal sender domain/, (f,r) => `It comes from ${r.from?.domain || 'one of your own domains'}, so missing authentication headers are expected, but the sender is not proven.`],
   [/no internet headers|No headers|No authentication results/, () => 'There are no sender authentication results, so who sent it cannot be proven.'],
+  [/Hidden instructions aimed at AI/, () => 'It hides instructions meant to trick AI tools, such as Copilot, into describing it as safe or summarising it falsely.'],
+  [/Text addressed to an AI/, () => 'It contains wording aimed at AI tools rather than at you.'],
+  [/coloured to match the background/, () => 'It has text coloured to blend into the background, so you cannot see it.'],
+  [/^Hidden text$/, () => 'It contains text hidden from view.'],
+  [/Invisible characters inside words/, () => 'It uses invisible characters inside words to slip past filters.'],
+  [/direction override/, () => 'It uses characters that reverse text direction, a trick to disguise file names.'],
   [/Sent from free webmail/, (f,r) => `It comes from a free personal account (${r.from?.org || 'webmail'}), unusual for a business or agency.`],
   [/Disposable mailbox/, () => 'It comes from a throwaway email service.'],
   [/Date does not match/, () => 'The date on the email does not match when it was actually delivered.'],
@@ -921,6 +1061,9 @@ function render(r){
   html += `<div class="card"><h2>Findings</h2><ul class="find">${F.map(f => `<li class="${f.sev}"><span class="ic" aria-hidden="true">${ICON[f.sev]}</span><div><b>${esc(f.title)}</b><span>${esc(f.detail)}</span></div></li>`).join('')}</ul></div>`;
 
   html += `<div class="card"><h2>How the ${esc(pct(P.p))} was worked out</h2><p class="note">A heuristic estimate, not a trained model. Each signal moves the odds up or down from a starting point${r.mode === 'address' ? ' of about 12%' : ' of about 23%'}. Treat it as a guide to how strong the evidence is.</p><div class="contrib">${P.used.map(([t,w]) => `<div class="cb"><span>${esc(t)}</span><div class="ct"><i class="${w>0?'up':'dn'}" style="width:${Math.min(100, Math.abs(w)/3*100)}%"></i></div><b class="${w>0?'up':'dn'}">${w>0?'+':'−'}${Math.abs(w).toFixed(1)}</b></div>`).join('') || '<p class="note">No weighted signals.</p>'}</div></div>`;
+  if (r.hidden?.length){
+    html += `<div class="card"><h2>Hidden content (${r.hidden.length})</h2><p class="note">Text in the email that a reader cannot see. Shown here as plain text.</p><div class="scroll"><table class="stack"><thead><tr><th>How it is hidden</th><th>Text</th></tr></thead><tbody>${r.hidden.map(x => `<tr><td>${x.ai ? '<span class="pill p-bad">AI instruction</span>' : x.kind === 'preheader' ? '<span class="pill p-info">inbox preview</span>' : '<span class="pill p-warn">' + (x.kind === 'colour' ? 'colour' : 'hidden') + '</span>'}<br><small class="note">${esc(x.reason)}</small></td><td>${esc(x.text.length > 400 ? x.text.slice(0,400) + '…' : x.text)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
   if (r.links?.length){
     html += `<div class="card"><h2>Links (${r.links.length})</h2><p class="note">Shown as text only, never clickable.</p><div class="scroll"><table class="stack"><thead><tr><th>Goes to</th><th>Shown as</th><th>Flags</th></tr></thead><tbody>${r.links.map(l => `<tr><td><code>${esc(l.host)}</code><br><small class="note">${esc(l.url.length > 120 ? l.url.slice(0,120) + '…' : l.url)}</small>${l.wrapped ? `<br><small class="note">unwrapped from ${esc(l.wrapped)}</small>` : ''}</td><td>${esc(l.text ? (l.text.length > 80 ? l.text.slice(0,80) + '…' : l.text) : '(plain text)')}</td><td>${l.flags.length ? l.flags.map(f => `<span class="pill p-${f[0]}">${esc(f[1])}</span>`).join('') : '<span class="note">none</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
@@ -949,6 +1092,7 @@ function copyReport(){
   lines.push('', 'Why:'); (vc === 'ok' ? R.forIt : R.against).slice(0,6).forEach(t => lines.push('- ' + t));
   lines.push('', 'Detail:');
   [...r.F].sort((a,b) => ORDER[a.sev]-ORDER[b.sev]).forEach(f => lines.push('[' + f.sev.toUpperCase() + '] ' + f.title + ': ' + f.detail));
+  if (r.hidden?.length){ lines.push('', 'Hidden content:'); r.hidden.forEach(x => lines.push('- [' + (x.ai ? 'AI instruction' : x.kind) + '] ' + x.reason + ': ' + (x.text.length > 160 ? x.text.slice(0,160) + '…' : x.text))); }
   if (r.links?.length){ lines.push('', 'Links:'); r.links.forEach(l => lines.push('- ' + l.host + (l.flags.length ? ' (' + l.flags.map(f => f[1]).join('; ') + ')' : ''))); }
   navigator.clipboard.writeText(lines.join('\n')).then(() => { $('copied').textContent = 'Copied'; }, () => { $('copied').textContent = 'Copy was blocked by the browser'; });
 }
