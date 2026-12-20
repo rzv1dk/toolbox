@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Toolbox</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f5,#070f26);--panel:light-dark(#fff,#0f1a3a);--ink:light-dark(#101728,#e8ecf6);--mute:light-dark(#5a6478,#9aa5c0);--line:light-dark(#dde1ea,#24315a)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:#0b1f4b;color:#fff;padding:32px 16px}
+header h1{margin:0;font-size:40px;line-height:1.1}
+header p{margin:8px 0 0;color:#c9d3ec}
+.in{max-width:900px;margin:0 auto}
+main{padding:24px 16px}
+a.tool{display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;color:inherit;text-decoration:none}
+a.tool:hover,a.tool:focus-visible{border-color:#e0115f;outline:none}
+a.tool h2{margin:0 0 6px;font-size:22px}
+a.tool p{margin:0;color:var(--mute)}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>Toolbox</h1><p>Small tools that run entirely in your browser. Nothing is uploaded.</p></div></header>
+<main><div class="in">
+<a class="tool" href="email-check/"><h2>Email check</h2><p>Is this email real? Paste the source or headers, or open a .msg or .eml file, and get a phishing likelihood with plain-language reasons.</p></a>
+</div></main>
+</body>
+</html>
