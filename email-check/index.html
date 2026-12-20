@@ -2,6 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
+<meta name="version" content="1.2.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
@@ -29,11 +30,13 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .top p{margin:10px 0 0;max-width:68ch;color:#c9d3ec}
 .lock{display:inline-flex;gap:8px;align-items:center;margin-top:16px;padding:6px 12px;border-radius:99px;background:#ffffff14;border:1px solid #ffffff33;font-size:14px}
 .lock i{width:10px;height:10px;border-radius:50%;background:#4ccf8e;display:inline-block}
+.ver{display:inline-block;margin:16px 0 0 10px;font-size:13px;opacity:.75}
 </style>
 <header class="top"><div class="in">
 <h1>Is this email real?</h1>
 <p>Paste an email's full source or headers, or drop an Outlook .msg or .eml file. Everything is analysed inside this browser tab. The page is locked by a content security policy so it cannot send the email, or anything else, to any server.</p>
 <span class="lock"><i></i>Offline by design: network requests blocked, nothing stored</span>
+<span class="ver" title="Email check version">Version 1.2.0 · 21 Dec 2026</span>
 </div></header>
 
 <style>

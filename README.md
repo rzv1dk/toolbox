@@ -22,3 +22,11 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 - It does not re-verify DKIM signatures or confirm a mailbox exists, as both would need network lookups.
 - The likelihood percentage is a transparent heuristic, not a trained model.
 - A genuine sender is not the same as a safe request: a compromised real mailbox passes every authentication check.
+
+## Email check versions
+
+The version is shown under the page heading and in `<meta name="version">`. Bump both, and add a line here, with each change.
+
+- **1.2.0** (21 Dec 2026): Trusts Microsoft 365 internal mail (`AuthAs: Internal`), so expected "none" SPF, DKIM and DMARC results are not penalised. Treats a sender on the recipient's own domain, or on `sa.gov.au`, as internal. Stops flagging file names in link text as addresses. Detects trusted names placed in front of another domain, brand names in link text, https text on http links, and redirect links, checking their final destination.
+- **1.1.0** (20 Dec 2026): Full-width layout, DKIM domain from `header.i`, split iCloud authentication results, Apple Mail drag guidance.
+- **1.0.0** (20 Dec 2026): First release.
