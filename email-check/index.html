@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.4.1">
+<meta name="version" content="1.5.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
@@ -41,7 +41,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 <h1>Is this email real?</h1>
 <p>Paste an email's full source or headers, or drop an Outlook .msg or .eml file. Everything is analysed inside this browser tab. The page is locked by a content security policy so it cannot send the email, or anything else, to any server.</p>
 <span class="lock"><i></i>Offline by design: network requests blocked, nothing stored</span>
-<span class="ver" title="Email check version">Version 1.4.1 · 21 Dec 2026</span>
+<span class="ver" title="Email check version">Version 1.5.0 · 21 Dec 2026</span>
 <details class="disc"><summary>Disclaimer <span>(personal, experimental tool: read before relying on a result)</span></summary>
 <p>This is a personal, experimental tool, provided free of charge, "as is" and "as available", for information and experimental use only. It is not an organisational or production service, and it is not affiliated with or endorsed by any employer, government agency, health service or software vendor named on this page or in the emails you check.</p>
 <ul>
@@ -939,6 +939,18 @@ function analyse(raw){
       seen.add(u + '|'); const L = analyseLink(u, ''); if (L) links.push(L);
     }
   });
+  /* Links on the sender's own domain */
+  if (from && from.domain && links.length){
+    const fd = from.domain.toLowerCase();
+    const own = l => related(l.host, fd) || (from.org && orgDomain(l.host) === from.org && !SUFFIX.has(from.org));
+    links.forEach(l => { if (own(l)) l.flags.push(['ok','same domain as sender']); });
+    const ownN = links.filter(own).length;
+    const others = [...new Set(links.filter(l => !own(l)).map(l => orgDomain(l.host)))];
+    if (FREEMAIL.has(from.org)) {}
+    else if (ownN === links.length) add('info','All links go to the sender\'s own domain', `All ${links.length} link${links.length>1?'s':''} go to ${fd} or its subdomains.`);
+    else if (ownN) add('info','Some links go to other domains', `${ownN} of ${links.length} links go to ${fd}. The others go to ${others.slice(0,5).join(', ')}${others.length>5?' and more':''}.`);
+    else add('info','No links go to the sender\'s own domain', `None of the ${links.length} link${links.length>1?'s':''} go to ${fd}. They go to ${others.slice(0,5).join(', ')}${others.length>5?' and more':''}. Normal for newsletters and file shares, but check them if the email asks you to sign in or pay.`);
+  }
   const badLinks = links.filter(l => l.flags.some(f => f[0]==='bad')).length;
   const warnLinks = links.filter(l => !l.flags.some(f => f[0]==='bad') && l.flags.some(f => f[0]==='warn')).length;
   if (badLinks) add('bad', badLinks + ' dangerous link' + (badLinks>1?'s':''), 'See the links table. Do not click them.');
@@ -1015,7 +1027,7 @@ const WEIGHTS = [
   [/Pressure or bait/, 0.8], [/Some trigger words/, 0.2], [/High spam confidence/, 1], [/Low spam confidence/, -0.5],
   [/Disposable mailbox/, 2], [/Invalid address format/, 1.5], [/Date does not match/, 0.5], [/Sent from free webmail/, 0.4],
   [/No authentication results|no internet headers|No headers/, 0.3],
-  [/Hidden instructions aimed at AI/, 3], [/Text addressed to an AI/, 1], [/coloured to match the background/, 0.8], [/^Hidden text$/, 0.6], [/Hidden preview text/, 0], [/Invisible characters inside words/, 0.8], [/direction override/, 1], [/Internal message/, -1.5], [/Internal sender domain/, -0.5]
+  [/All links go to the sender's own domain/, -0.3], [/No links go to the sender's own domain/, 0.2], [/Hidden instructions aimed at AI/, 3], [/Text addressed to an AI/, 1], [/coloured to match the background/, 0.8], [/^Hidden text$/, 0.6], [/Hidden preview text/, 0], [/Invisible characters inside words/, 0.8], [/direction override/, 1], [/Internal message/, -1.5], [/Internal sender domain/, -0.5]
 ];
 function probability(r){
   let logit = r.mode === 'address' ? -2 : -1.2;
@@ -1069,6 +1081,8 @@ const REASONS = [
   [/Internal message/, () => 'It was sent from inside your own organisation.'],
   [/Internal sender domain/, (f,r) => `It comes from ${r.from?.domain || 'one of your own domains'}, so missing authentication headers are expected, but the sender is not proven.`],
   [/no internet headers|No headers|No authentication results/, () => 'There are no sender authentication results, so who sent it cannot be proven.'],
+  [/All links go to the sender's own domain/, (f,r) => `Every link goes to the sender's own domain (${r.from?.domain || ''}).`],
+  [/No links go to the sender's own domain/, (f,r) => `None of the links go to the sender's own domain (${r.from?.domain || ''}).`],
   [/Hidden instructions aimed at AI/, () => 'It hides instructions meant to trick AI tools, such as Copilot, into describing it as safe or summarising it falsely.'],
   [/Text addressed to an AI/, () => 'It contains wording aimed at AI tools rather than at you.'],
   [/coloured to match the background/, () => 'It has text coloured to blend into the background, so you cannot see it.'],
