@@ -137,7 +137,7 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 th{font-size:13px;color:var(--mute);font-weight:600}
 .pill{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;margin:2px 4px 2px 0}
-.p-bad{background:var(--badbg);color:var(--bad)}.p-warn{background:var(--warnbg);color:var(--warn)}.p-ok{background:var(--okbg);color:var(--ok)}
+.p-bad{background:var(--badbg);color:var(--bad)}.p-warn{background:var(--warnbg);color:var(--warn)}.p-ok{background:var(--okbg);color:var(--ok)}.p-info{background:#eef1f5;color:#44506a}
 .hops{display:grid;gap:6px}
 .hop{display:grid;grid-template-columns:2em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px}
 .hop .n{color:var(--mute)}
@@ -180,6 +180,7 @@ const SUFFIX = new Set(['com.au','net.au','org.au','gov.au','edu.au','asn.au','i
 const FREEMAIL = new Set(['gmail.com','googlemail.com','outlook.com','hotmail.com','live.com','msn.com','yahoo.com','yahoo.com.au','icloud.com','me.com','aol.com','proton.me','protonmail.com','gmx.com','mail.com','bigpond.com','bigpond.net.au','optusnet.com.au','zoho.com','yandex.com']);
 const DISPOSABLE = new Set(['mailinator.com','guerrillamail.com','10minutemail.com','yopmail.com','trashmail.com','sharklasers.com','temp-mail.org','tempmail.com','getnada.com','dispostable.com','maildrop.cc']);
 const SHORTENERS = new Set(['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly','rebrand.ly','cutt.ly','t.ly','shorturl.at','rb.gy','tiny.cc']);
+const FILE_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|rtf|msg|eml|png|jpe?g|gif|zip|html?|aspx?|php)$/i;
 const RISKY_TLD = new Set(['zip','mov','top','xyz','click','country','gq','tk','ml','cf','ga','work','support','rest','cam','lol','quest','sbs','cfd','icu']);
 const BAD_EXT = /\.(html?|shtml|svg|js|jse|vbs|vbe|wsf|hta|exe|scr|com|bat|cmd|ps1|lnk|iso|img|vhdx?|one|msi|jar|url|xll|cpl)$/i;
 const WARN_EXT = /\.(zip|rar|7z|gz|tar|cab|docm|xlsm|pptm|dotm|xlam|rtf)$/i;
@@ -514,9 +515,40 @@ function analyseLink(href, text){
   const la = lookalike(host); if (la) la.forEach(x => flags.push([x.sev, x.msg]));
   if (/^http:/i.test(url)) flags.push(['warn','not encrypted (http)']);
   const shown = (text||'').trim();
-  const shownHost = (shown.match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]|$)/i)||[])[1];
-  if (shownHost && orgDomain(shownHost.toLowerCase()) !== orgDomain(host)) flags.push(['bad', 'text shows ' + shownHost.toLowerCase() + ' but goes to ' + host]);
-  if (isTrusted(host) && !flags.some(f => f[0]==='bad')) flags.push(['ok','trusted domain']);
+  const sm = shown.match(/^(?:<\s*)?(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#>]|$)/i);
+  const shownHost = sm && !FILE_EXT.test(sm[1]) ? sm[1].toLowerCase() : '';
+  const sameSite = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a) || orgDomain(a) === orgDomain(b);
+  if (shownHost && !sameSite(shownHost, host)){
+    /* Text naming one trusted domain while linking to another trusted domain is a mismatch worth noting, not a disguise. */
+    flags.push([isTrusted(host) && isTrusted(shownHost) ? 'warn' : 'bad', 'text shows ' + shownHost + ' but goes to ' + host]);
+  }
+  /* Misrepresentation checks */
+  if (!isTrusted(host)){
+    /* A trusted name placed in front of another domain: sa.gov.au.example.com, microsoft.com-login.net */
+    const hid = TRUSTED.find(t => t.includes('.') && (host.startsWith(t + '.') || host.startsWith(t + '-') || host.includes('.' + t + '.') || host.includes('.' + t + '-')));
+    if (hid) flags.push(['bad', 'puts ' + hid + ' in front of ' + orgDomain(host) + ' to look genuine']);
+    /* Link text names a brand the destination does not belong to */
+    if (!shownHost){
+      const low = shown.toLowerCase();
+      const b = TRUSTED.map(brandOf).find(b => b && new RegExp('\\b' + b + '\\b').test(low) && !host.includes(b));
+      if (b) flags.push(['warn', 'text mentions ' + b + ' but goes to ' + host]);
+    }
+  }
+  if (/^https:\/\//i.test(shown) && /^http:/i.test(url)) flags.push(['warn','text shows https but link is http']);
+  /* Redirect or tracking links that forward to another site */
+  try {
+    const x = new URL(url);
+    for (const [k, v] of x.searchParams){
+      if (!/^https?:\/\//i.test(v)) continue;
+      const th = hostOf(v);
+      if (!th || sameSite(th, host)) continue;
+      const tf = analyseLink(v, '');
+      const sev = isTrusted(th) ? 'info' : tf && tf.flags.some(f => f[0]==='bad') ? 'bad' : 'warn';
+      flags.push([sev, 'forwards to ' + th + (tf && tf.flags.some(f => f[0]!=='ok' && f[0]!=='info') ? ' (' + tf.flags.filter(f => f[0]!=='ok' && f[0]!=='info').map(f => f[1]).join('; ') + ')' : '')]);
+      break;
+    }
+  } catch {}
+  if (isTrusted(host) && !flags.some(f => f[0]==='bad' || f[0]==='warn')) flags.push(['ok','trusted domain']);
   return {url, host, text: shown, wrapped, flags};
 }
 
@@ -572,10 +604,19 @@ function analyse(raw){
   const compauth = m.compauth?.[0] || null;
   const dkimSigs = hall(h,'dkim-signature').map(v => ({d:(v.match(/\bd=([^;\s]+)/)||[])[1]||'', s:(v.match(/\bs=([^;\s]+)/)||[])[1]||''}));
   const authAs = (hget(h,'x-ms-exchange-organization-authas')||'').toLowerCase();
+  /* Exchange Online strips X-MS-Exchange-Organization-* headers from inbound internet mail, so AuthAs: Internal is set by your own tenant. */
+  const msInternal = authAs === 'internal';
+  const expectedNone = r => msInternal && ['none','bestguesspass',''].includes(r);
 
   const noTransport = hget(h,'x-email-check-source') === 'msg-no-transport';
-  const fromInternal = !!(from && isInternal(from.domain));
-  const internalNote = d => add('info','Internal sender domain', `The sender is ${d}, one of your organisation's own domains. Internal mail does not carry internet authentication headers, so their absence is expected. The From line itself is still not proven, so treat unusual requests with care.`);
+  /* Work out your own domain from who received it. Envelope headers added by your server come first; To is the fallback. */
+  const recipDomains = [...new Set(['x-ms-exchange-organization-originalenveloperecipients','delivered-to','x-original-to','envelope-to','to','cc']
+    .flatMap(k => hall(h,k)).join(',').match(/[^\s<>"',;:]+@([a-z0-9.-]+\.[a-z]{2,})/gi)?.map(a => a.split('@').pop().toLowerCase()) || [])]
+    .filter(d => !FREEMAIL.has(orgDomain(d)));
+  const related = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
+  const sameAsRecipient = from && from.domain ? recipDomains.find(d => related(from.domain.toLowerCase(), d)) : '';
+  const fromInternal = !!(from && (isInternal(from.domain) || sameAsRecipient));
+  const internalNote = d => add('info','Internal sender domain', (sameAsRecipient ? `The sender is ${d}, the same domain as the recipient (${sameAsRecipient}), so this looks like mail from inside your own organisation.` : `The sender is ${d}, one of your organisation's own domains.`) + ' Internal mail does not carry internet authentication headers, so their absence is expected. The From line itself is still not proven, so treat unusual requests with care.');
   if (noTransport){
     if (fromInternal) internalNote(from.domain);
     else add('warn','This .msg has no internet headers','Outlook only keeps the original headers for mail received from outside. This file was sent internally, is a draft, or was saved from Sent Items, so who sent it cannot be proven. Sender and content are still checked.');
@@ -584,14 +625,15 @@ function analyse(raw){
   else if (!noTransport){
     if (!from || !from.addr) add('warn','No From address found','The pasted text has headers but no readable From line.');
     if (!AR && !rspf){
-      if (authAs === 'internal') add('info','Internal message','Microsoft 365 marked this as sent from inside your own organisation, so external authentication results are not stamped.');
+      if (msInternal) {}
       else if (fromInternal) internalNote(from.domain);
       else add('warn','No authentication results','There is no Authentication-Results header. Paste the headers of the copy you received (not a forwarded copy), so the receiving server\'s verdict is included.');
     }
   }
 
+  if (msInternal && !noTransport) add('info','Internal message','Microsoft 365 marked this as sent and authenticated inside your own organisation, so SPF, DKIM and DMARC are not applied and "none" results are expected.');
   const res = (x) => x?.result || '';
-  if (spf){
+  if (spf && !expectedNone(res(spf))){
     const r = res(spf);
     const sev = r==='pass' ? 'ok' : r==='fail' ? 'bad' : 'warn';
     add(sev, 'SPF ' + r, `The sending server ${r==='pass'?'is':'is not'} authorised to send for ${spf['smtp.mailfrom'] || (retPath && retPath.domain) || 'the envelope domain'}.` + (r==='pass' ? ' SPF checks the hidden envelope sender, not the From line you see.' : ''));
@@ -599,16 +641,17 @@ function analyse(raw){
   if (dkims.length){
     dkims.forEach(d => {
       const r = res(d);
+      if (expectedNone(r)) return;
       add(r==='pass'?'ok':r==='fail'?'bad':'warn', 'DKIM ' + r + (d['header.d'] && d['header.d'] !== 'none' ? ' for ' + d['header.d'] : ''), r==='pass' ? 'The message was cryptographically signed by this domain and not altered in transit.' : r==='none' ? 'The message was not signed.' : 'The signature did not verify. The message may have been altered or forged.');
     });
   } else if (AR && dkimSigs.length) add('info','DKIM signature present but not reported','Signed by ' + dkimSigs.map(x => x.d).join(', ') + '. The receiving server did not record a result.');
-  if (dmarc){
+  if (dmarc && !expectedNone(res(dmarc))){
     const r = res(dmarc);
     const map = {pass:['ok','The From domain is authenticated and aligned. This is the strongest single sign the sender is real.'], fail:['bad','The From domain failed DMARC. Someone other than the real domain owner sent this.'], bestguesspass:['warn','The domain publishes no DMARC policy. Microsoft guessed it would have passed.'], none:['warn','The From domain publishes no DMARC policy, so spoofing it is easier.']};
     const [sev, txt] = map[r] || ['warn','DMARC result ' + r + '.'];
     add(sev, 'DMARC ' + r + (dmarc['header.from'] ? ' for ' + dmarc['header.from'] : ''), txt + (dmarc.action ? ' Action taken: ' + dmarc.action + '.' : ''));
   }
-  if (compauth){
+  if (compauth && !expectedNone(res(compauth))){
     const r = res(compauth);
     add(r==='pass'?'ok':r==='fail'?'bad':'warn', 'Microsoft composite authentication ' + r, 'Microsoft 365\'s overall judgement of whether the sender is who it claims' + (compauth.reason ? ' (reason ' + compauth.reason + ')' : '') + '.');
   }
@@ -619,7 +662,7 @@ function analyse(raw){
     const mf = spf?.['smtp.mailfrom'] ? orgDomain(spf['smtp.mailfrom'].split('@').pop()) : (retPath ? retPath.org : '');
     const spAligned = res(spf)==='pass' && mf === from.org;
     if (dkAligned || spAligned) add('ok','From domain is aligned', `${from.org} is backed by ${[dkAligned&&'a passing DKIM signature', spAligned&&'a passing SPF check'].filter(Boolean).join(' and ')} for the same domain.`);
-    else if (!dmarc || res(dmarc)!=='pass') add('bad','From domain is not backed by authentication', `Nothing that passed authentication belongs to ${from.org}. The visible sender may be forged.`);
+    else if (!msInternal && (!dmarc || res(dmarc)!=='pass')) add('bad','From domain is not backed by authentication', `Nothing that passed authentication belongs to ${from.org}. The visible sender may be forged.`);
   }
 
   /* sender identity */
