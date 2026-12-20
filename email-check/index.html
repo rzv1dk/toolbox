@@ -23,8 +23,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 <body>
 
 <style>
-.top{background:var(--band);color:#fff;padding:28px 16px 30px}
-.top .in,main{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#fff;padding:24px clamp(16px,2.5vw,40px) 26px}
+.top .in,main{max-width:none;margin:0}
 .top h1{font-size:clamp(32px,5vw,48px);font-weight:750;letter-spacing:-.01em}
 .top p{margin:10px 0 0;max-width:68ch;color:#c9d3ec}
 .lock{display:inline-flex;gap:8px;align-items:center;margin-top:16px;padding:6px 12px;border-radius:99px;background:#ffffff14;border:1px solid #ffffff33;font-size:14px}
@@ -37,11 +37,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 </div></header>
 
 <style>
-main{padding:20px 16px 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:1000px){main{grid-template-columns:minmax(0,6fr) minmax(0,6fr);align-items:start}}
+main{padding:20px clamp(16px,2.5vw,40px) 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
 .inp h2,.res h2{font-size:20px;margin-bottom:10px}
-textarea{width:100%;min-height:max(420px,58vh);resize:vertical;border:1px solid var(--line);border-radius:8px;padding:12px;background:light-dark(#f8f9fc,#0a1330);color:var(--ink);font:13.5px/1.45 ui-monospace,Consolas,Menlo,monospace}
+textarea{width:100%;min-height:max(420px,calc(100vh - 360px));resize:vertical;border:1px solid var(--line);border-radius:8px;padding:12px;background:light-dark(#f8f9fc,#0a1330);color:var(--ink);font:13.5px/1.45 ui-monospace,Consolas,Menlo,monospace}
 textarea.drag{border-color:var(--acc);border-style:dashed}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:650}
@@ -156,8 +156,8 @@ th{font-size:13px;color:var(--mute);font-weight:600}
 </main>
 
 <style>
-footer{border-top:1px solid var(--line);padding:24px 16px 40px}
-footer .in{max-width:1240px;margin:0 auto;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));font-size:14.5px;color:var(--mute)}
+footer{border-top:1px solid var(--line);padding:24px clamp(16px,2.5vw,40px) 40px}
+footer .in{max-width:none;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));font-size:14.5px;color:var(--mute)}
 footer h3{font-size:15px;color:var(--ink);margin-bottom:4px}
 footer p{margin:0}
 </style>
@@ -483,6 +483,7 @@ function parseAR(v){
     if (!m) continue;
     const k = m[1].toLowerCase(); const props = {result:m[2].toLowerCase()};
     for (const pm of s.matchAll(/([a-z]+\.[a-z-]+|reason|action)\s*=\s*"?([^\s;"]+)"?/gi)) props[pm[1].toLowerCase()] = pm[2];
+    if (k === 'dkim' && !props['header.d'] && props['header.i']) props['header.d'] = props['header.i'].replace(/^.*@/,'');
     (r.methods[k] = r.methods[k] || []).push(props);
   }
   return r;
