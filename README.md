@@ -16,11 +16,16 @@ These are personal, experimental tools, provided free, "as is", for information 
 
 Tools run entirely in the browser. The email check page sets a Content Security Policy (`connect-src 'self'`, `form-action 'none'`) so it can only ever talk to its own site, never renders the email's own HTML, and stores nothing pasted.
 
-### Optional domain age check (off by default)
+### Optional sender domain check (off by default)
 
-When the user ticks "Also check how old the sender's domain is", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-age` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent.
+When the user ticks "Also check the sender's domain online", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-check` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent. Free webmail domains are never sent.
 
-`functions/api/domain-age.js` (a Cloudflare Pages Function) finds the domain's registry from the IANA RDAP bootstrap file, asks it for the registration date, and caches the public answer for 24 hours. It keeps no record of lookups. Free webmail domains and `.au` domains (auDA does not publish creation dates) are never sent.
+`functions/api/domain-check.js` (a Cloudflare Pages Function) then:
+
+- asks the domain's registry for its registration date over RDAP (registry found from the IANA bootstrap file). `.au` domains are never sent to the registry, because auDA does not publish creation dates;
+- asks Spamhaus, through Cloudflare's DNS-over-HTTPS resolver, whether the domain is on the Domain Blocklist (DBL) or Zero Reputation Domains list (ZRD). This needs a free Spamhaus Data Query Service key stored as the encrypted Pages secret `SPAMHAUS_DQS_KEY`. Without it, this part is skipped.
+
+Registries and Spamhaus see Cloudflare's server, not the user. Public answers are cached for up to an hour. The function keeps no record of lookups.
 
 ## Using
 
@@ -30,7 +35,7 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 
 - It relies on the authentication results stamped by the receiving mail server. Only trust the topmost `Authentication-Results` header from your own server.
 - It does not re-verify DKIM signatures or confirm a mailbox exists.
-- Domain age is only available where the registry publishes it through RDAP.
+- Domain age is only available where the registry publishes it through RDAP. Spamhaus results need the `SPAMHAUS_DQS_KEY` secret and are for low-volume, non-commercial use under Spamhaus's terms.
 - The likelihood percentage is a transparent heuristic, not a trained model.
 - A genuine sender is not the same as a safe request: a compromised real mailbox passes every authentication check.
 
@@ -38,6 +43,7 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 
 The version is shown under the page heading and in `<meta name="version">`. Bump both, and add a line here, with each change.
 
+- **1.6.0** (22 Dec 2026): Optional, off-by-default online check of the sender's domain only: registration age (RDAP) and Spamhaus DBL/ZRD reputation, through the site's own `/api/domain-check`. Content Security Policy now allows same-site requests only (`connect-src 'self'`). Disclaimer and page text state exactly what is sent.
 - **1.5.0** (21 Dec 2026): Marks links that go to the sender's own domain (or its subdomains) and summarises whether all, some or none of the links stay on that domain, listing the other domains.
 - **1.4.1** (21 Dec 2026): Disclaimer states this is a personal, experimental tool for information and experimental use only.
 - **1.4.0** (21 Dec 2026): Wider harmful file type checks for attachments and links: programs, scripts, shortcuts, disk images, web pages, OneNote and help files (high); archives, macro-enabled Office and RTF files (medium). Detects double extensions, padded names, text direction tricks, files whose content does not match their name (programs, shortcuts, disk images, web pages, zips), dangerous files inside zip archives, password-protected archives (and the password sent in the same email), macros hidden in .docx/.xlsx/.pptx, and links that download harmful file types. Adds an expandable disclaimer at the top of the page.
