@@ -14,7 +14,13 @@ These are personal, experimental tools, provided free, "as is", for information 
 
 ## Privacy
 
-Tools run entirely in the browser. The email check page sets a Content Security Policy (`connect-src 'none'`, `form-action 'none'`) so it cannot send pasted content anywhere, and it never renders the email's own HTML. Nothing pasted is stored.
+Tools run entirely in the browser. The email check page sets a Content Security Policy (`connect-src 'self'`, `form-action 'none'`) so it can only ever talk to its own site, never renders the email's own HTML, and stores nothing pasted.
+
+### Optional domain age check (off by default)
+
+When the user ticks "Also check how old the sender's domain is", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-age` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent.
+
+`functions/api/domain-age.js` (a Cloudflare Pages Function) finds the domain's registry from the IANA RDAP bootstrap file, asks it for the registration date, and caches the public answer for 24 hours. It keeps no record of lookups. Free webmail domains are not looked up, and `.au` registration dates are not published by auDA.
 
 ## Using
 
@@ -23,7 +29,8 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 ## Limits of the email check
 
 - It relies on the authentication results stamped by the receiving mail server. Only trust the topmost `Authentication-Results` header from your own server.
-- It does not re-verify DKIM signatures or confirm a mailbox exists, as both would need network lookups.
+- It does not re-verify DKIM signatures or confirm a mailbox exists.
+- Domain age is only available where the registry publishes it through RDAP.
 - The likelihood percentage is a transparent heuristic, not a trained model.
 - A genuine sender is not the same as a safe request: a compromised real mailbox passes every authentication check.
 
