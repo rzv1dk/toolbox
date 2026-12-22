@@ -43,6 +43,7 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 
 The version is shown under the page heading and in `<meta name="version">`. Bump both, and add a line here, with each change.
 
+- **1.6.2** (22 Dec 2026): Tidier buttons: Analyse, Open and Clear in one even row with matching styles and hover states; samples as smaller pill buttons.
 - **1.6.1** (22 Dec 2026): Domains on the trusted list count as trusted when authentication confirms them (lowers the score); a trusted domain that fails authentication is flagged as spoofing. Trusted domains are never sent to the online check.
 - **1.6.0** (22 Dec 2026): Optional, off-by-default online check of the sender's domain only: registration age (RDAP) and Spamhaus DBL/ZRD reputation, through the site's own `/api/domain-check`. Content Security Policy now allows same-site requests only (`connect-src 'self'`). Disclaimer and page text state exactly what is sent.
 - **1.5.0** (21 Dec 2026): Marks links that go to the sender's own domain (or its subdomains) and summarises whether all, some or none of the links stay on that domain, listing the other domains.
