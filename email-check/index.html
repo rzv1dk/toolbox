@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.6.0">
+<meta name="version" content="1.6.1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
@@ -42,7 +42,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 <h1>Is this email real?</h1>
 <p>Paste an email's full source or headers, or drop an Outlook .msg or .eml file. Everything is analysed inside this browser tab. The page is locked by a content security policy so it cannot send the email to any server. An optional online check of the sender's domain, off unless you tick it, sends only that domain name.</p>
 <span class="lock" id="lock"><i></i><span id="locktext">Offline: nothing leaves this page, nothing stored</span></span>
-<span class="ver" title="Email check version">Version 1.6.0 · 22 Dec 2026</span>
+<span class="ver" title="Email check version">Version 1.6.1 · 22 Dec 2026</span>
 <details class="disc"><summary>Disclaimer <span>(personal, experimental tool: read before relying on a result)</span></summary>
 <p>This is a personal, experimental tool, provided free of charge, "as is" and "as available", for information and experimental use only. It is not an organisational or production service, and it is not affiliated with or endorsed by any employer, government agency, health service or software vendor named on this page or in the emails you check.</p>
 <ul>
@@ -113,7 +113,7 @@ label.file:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 <li><b>Spamhaus</b>, the not-for-profit blocklist, through Cloudflare's DNS service, to check its Domain Blocklist and Zero Reputation Domain list (domains first seen in the last 24 hours).</li>
 </ul>
 <p>The registry and Spamhaus see the lookup service's server, not you. Answers are cached for up to an hour so repeat checks don't go out again. The service keeps no record of lookups, although Cloudflare, which hosts this site, may keep ordinary web request logs that include the domain name.</p>
-<p><b>Not checked:</b> free webmail domains such as gmail.com or outlook.com, since their age and reputation say nothing about the sender.</p>
+<p><b>Not checked:</b> free webmail domains such as gmail.com or outlook.com, since their age and reputation say nothing about the sender, and domains on your trusted list. Nothing is sent for these.</p>
 <p><b>Off by default.</b> Your choice is remembered in this browser only.</p>
 </details>
 </div>
@@ -904,7 +904,13 @@ function analyse(raw){
     const la = lookalike(from.domain); if (la) la.forEach(x => add(x.sev, 'Sender domain ' + x.msg, from.domain));
     if (FREEMAIL.has(from.org)) add('info','Sent from free webmail', from.org + ' is a personal mail service. Fine for individuals, unusual for a company, bank or government agency.');
     if (DISPOSABLE.has(from.org)) add('bad','Disposable mailbox', from.org + ' is a throwaway address service.');
-    if (isTrusted(from.domain)) add('info','Sender domain is on your trusted list', 'Trusted only matters if the authentication checks above also pass.');
+    if (isTrusted(from.domain)){
+      const authOk = msInternal || F.some(f => f.title === 'From domain is aligned' || f.title === 'Internal sender domain') || res(dmarc) === 'pass';
+      const authBad = res(dmarc) === 'fail' || F.some(f => /not backed by authentication/.test(f.title));
+      if (authBad) add('bad','Claims to be a trusted domain but failed authentication', `The From address uses ${from.domain}, which is on your trusted list, but the authentication checks show that domain did not send it. Treat this as a spoofing attempt.`);
+      else if (authOk) add('ok','Trusted sender', `${from.domain} is on your trusted list and authentication confirms it really sent this email.`);
+      else add('info','Sender domain is on your trusted list', 'Authentication could not confirm it actually sent this email, so treat it as unverified.');
+    }
   }
   if (replyTo && replyTo.addr && from && replyTo.org !== from.org){
     const sev = FREEMAIL.has(replyTo.org) && !FREEMAIL.has(from.org) ? 'bad' : 'warn';
@@ -1051,7 +1057,7 @@ const WEIGHTS = [
   [/Disposable mailbox/, 2], [/Invalid address format/, 1.5], [/Date does not match/, 0.5], [/Sent from free webmail/, 0.4],
   [/No authentication results|no internet headers|No headers/, 0.3],
   [/All links go to the sender's own domain/, -0.3], [/No links go to the sender's own domain/, 0.2], [/Hidden instructions aimed at AI/, 3], [/Text addressed to an AI/, 1], [/coloured to match the background/, 0.8], [/^Hidden text$/, 0.6], [/Hidden preview text/, 0], [/Invisible characters inside words/, 0.8], [/direction override/, 1], [/Internal message/, -1.5], [/Internal sender domain/, -0.5],
-  [/domain is brand new/, 2.5], [/^Sender domain is new$/, 1.2], [/less than a year old/, 0.3], [/well established/, -0.3], [/not found in the registry/, 1],
+  [/^Trusted sender$/, -2], [/Claims to be a trusted domain but failed/, 2], [/domain is brand new/, 2.5], [/^Sender domain is new$/, 1.2], [/less than a year old/, 0.3], [/well established/, -0.3], [/not found in the registry/, 1],
   [/on the Spamhaus blocklist/, 3.5], [/flagged by Spamhaus for abuse/, 1.5], [/first seen in the last 24 hours/, 2.5], [/not on Spamhaus blocklists/, -0.2]
 ];
 function probability(r){
@@ -1119,6 +1125,8 @@ const REASONS = [
   [/Date does not match/, () => 'The date on the email does not match when it was actually delivered.'],
   [/Valid address format/, () => 'The address is correctly formed.'],
   [/Invalid address format/, () => 'The address is not correctly formed.'],
+  [/^Trusted sender$/, (f) => f.detail],
+  [/Claims to be a trusted domain but failed/, (f) => f.detail],
   [/trusted list/, () => 'The domain is on your trusted list.'],
   [/domain is brand new|^Sender domain is new$|less than a year old/, (f) => `The sender's domain ${f.age.domain} was only registered ${f.age.days} days ago (${f.age.date}). Scam campaigns often use domains registered just before sending.`],
   [/well established/, (f) => `The sender's domain ${f.age.domain} has been registered since ${f.age.date}, about ${Math.floor(f.age.days/365)} years.`],
@@ -1346,7 +1354,7 @@ function domainFindings(r, j, dom){
 async function ageCheck(r){
   if (!r || !$('ageopt').checked) return;
   const dom = r.mode === 'address' ? orgDomain(r.domain || '') : (r.from?.org || '');
-  if (!dom || !/\./.test(dom) || FREEMAIL.has(dom)) return;
+  if (!dom || !/\./.test(dom) || FREEMAIL.has(dom) || isTrusted(dom)) return;
   clearAge(r);
   r.age = {text: 'Checking ' + dom + '…'};
   render(r, true);

@@ -18,7 +18,7 @@ Tools run entirely in the browser. The email check page sets a Content Security 
 
 ### Optional sender domain check (off by default)
 
-When the user ticks "Also check the sender's domain online", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-check` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent. Free webmail domains are never sent.
+When the user ticks "Also check the sender's domain online", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-check` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent. Free webmail domains and domains on the user's trusted list are never sent.
 
 `functions/api/domain-check.js` (a Cloudflare Pages Function) then:
 
@@ -43,6 +43,7 @@ Open the tool's `index.html` directly in a browser, or serve the repository with
 
 The version is shown under the page heading and in `<meta name="version">`. Bump both, and add a line here, with each change.
 
+- **1.6.1** (22 Dec 2026): Domains on the trusted list count as trusted when authentication confirms them (lowers the score); a trusted domain that fails authentication is flagged as spoofing. Trusted domains are never sent to the online check.
 - **1.6.0** (22 Dec 2026): Optional, off-by-default online check of the sender's domain only: registration age (RDAP) and Spamhaus DBL/ZRD reputation, through the site's own `/api/domain-check`. Content Security Policy now allows same-site requests only (`connect-src 'self'`). Disclaimer and page text state exactly what is sent.
 - **1.5.0** (21 Dec 2026): Marks links that go to the sender's own domain (or its subdomains) and summarises whether all, some or none of the links stay on that domain, listing the other domains.
 - **1.4.1** (21 Dec 2026): Disclaimer states this is a personal, experimental tool for information and experimental use only.
