@@ -89,7 +89,7 @@ label.file:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 <p><b>Sent:</b> one thing only, the sender's domain name from the From address, shortened to the registered name (<code>mail.example.com</code> becomes <code>example.com</code>). It goes to this site's own lookup service.</p>
 <p><b>Never sent:</b> the email, its headers or body, the subject, any email address (including the part before the @), names, the Reply-To or recipient domains, link domains, attachments, the verdict, or anything about you.</p>
 <p><b>What happens to it:</b> the lookup service asks that domain's official registry for its registration date (the public RDAP service listed by IANA). The registry sees the lookup service's server, not you. The answer is cached for 24 hours so repeat checks don't go back to the registry. The service keeps no record of lookups, although Cloudflare, which hosts this site, may keep ordinary web request logs that include the domain name.</p>
-<p><b>Not checked:</b> free webmail domains such as gmail.com or outlook.com, since their age says nothing about the sender. Australian .au domains: auDA does not publish creation dates, so these show as "not published".</p>
+<p><b>Not checked:</b> free webmail domains such as gmail.com or outlook.com, since their age says nothing about the sender. Australian .au domains: auDA does not publish creation dates, so .au domains are never sent and show as "not published".</p>
 <p><b>Off by default.</b> Your choice is remembered in this browser only.</p>
 </details>
 </div>
@@ -1017,6 +1017,7 @@ async function ageCheck(r){
   const dom = r.mode === 'address' ? orgDomain(r.domain || '') : (r.from?.org || '');
   if (!dom || !/\./.test(dom) || FREEMAIL.has(dom)) return;
   clearAge(r);
+  if (/\.au$/.test(dom)) { ageFinding(r, {status:'not_published'}, dom); render(r, true); return; }
   r.age = {text: 'Checking ' + dom + '…'};
   render(r, true);
   let j;

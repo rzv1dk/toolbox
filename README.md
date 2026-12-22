@@ -20,7 +20,7 @@ Tools run entirely in the browser. The email check page sets a Content Security 
 
 When the user ticks "Also check how old the sender's domain is", the page sends **one value only**: the registered domain name of the From address (for example `example.com`) to `/api/domain-age` on the same site. The email, headers, body, addresses, Reply-To, links and attachments are never sent.
 
-`functions/api/domain-age.js` (a Cloudflare Pages Function) finds the domain's registry from the IANA RDAP bootstrap file, asks it for the registration date, and caches the public answer for 24 hours. It keeps no record of lookups. Free webmail domains are not looked up, and `.au` registration dates are not published by auDA.
+`functions/api/domain-age.js` (a Cloudflare Pages Function) finds the domain's registry from the IANA RDAP bootstrap file, asks it for the registration date, and caches the public answer for 24 hours. It keeps no record of lookups. Free webmail domains and `.au` domains (auDA does not publish creation dates) are never sent.
 
 ## Using
 

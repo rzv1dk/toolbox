@@ -39,6 +39,9 @@ export async function onRequestGet({ request, waitUntil }) {
   const d = (new URL(request.url).searchParams.get('d') || '').trim().toLowerCase().replace(/\.$/, '');
   if (!DOMAIN_RE.test(d)) return json({ status: 'invalid' }, 400);
 
+  // auDA does not publish .au creation dates, so never send .au domains to the registry.
+  if (d.endsWith('.au')) return json({ status: 'not_published', domain: d, tld: 'au' }, 200, 86400);
+
   const cache = caches.default;
   const key = new Request('https://domain-age.cache/v1/' + d);
   const hit = await cache.match(key);
