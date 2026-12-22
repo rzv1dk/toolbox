@@ -29,7 +29,7 @@ Registries and Spamhaus see Cloudflare's server, not the user. Public answers ar
 
 ## Using
 
-Open the tool's `index.html` directly in a browser, or serve the repository with GitHub Pages or Cloudflare Pages.
+Open the tool's `index.html` directly in a browser, or serve the repository with Cloudflare Pages. This repository deploys automatically to Cloudflare Pages on every push or merge to `main`.
 
 ## Limits of the email check
 
